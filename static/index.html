@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Handwriting Board Pro</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-color: #f3f3f3;
+      --panel-bg: #ffffff;
+      --accent-color: #0078d4;
+      --accent-hover: #005a9e;
+      --border-color: #e1e1e1;
+      --text-color: #333;
+      --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      --border-radius: 8px;
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: var(--font-family);
+      background: var(--bg-color);
+      color: var(--text-color);
+    }
+
+    #board {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+      background: #fff;
+      z-index: 1;
+    }
+
+    .ribbon {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      background: var(--bg-color);
+      border-bottom: 1px solid var(--border-color);
+      box-shadow: var(--shadow);
+      user-select: none;
+    }
+
+    .ribbon-brand {
+      display: flex;
+      align-items: center;
+      background: var(--accent-color);
+      color: white;
+      padding: 0 16px;
+      height: 32px;
+      font-weight: 500;
+    }
+    .ribbon-brand .title { font-size: 13px; font-weight: 600; }
+    .ribbon-brand .title-sub { font-size: 12px; color: rgba(255,255,255,0.8); margin-left: 16px; }
+    .ribbon-brand .minimize-btn {
+      margin-left: auto;
+      font-size: 11px;
+      background: rgba(255,255,255,0.1);
+      border: none;
+      color: white;
+      cursor: pointer;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .ribbon-tabs {
+      display: flex;
+      padding: 0 12px;
+      height: 34px;
+      align-items: flex-end;
+      gap: 4px;
+    }
+    .ribbon-tab {
+      padding: 8px 16px;
+      font-size: 13px;
+      color: #555;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      border-top-left-radius: 4px;
+      border-top-right-radius: 4px;
+    }
+    .ribbon-tab.active {
+      background: var(--panel-bg);
+      color: var(--accent-color);
+      font-weight: 600;
+    }
+
+    .ribbon-panel {
+      display: none;
+      background: var(--panel-bg);
+      padding: 12px 16px;
+      min-height: 100px;
+      border-top: 1px solid var(--border-color);
+    }
+    .ribbon-panel.active { display: flex; align-items: stretch; gap: 8px; }
+
+    .ribbon-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 16px;
+      border-right: 1px solid #eee;
+    }
+    .ribbon-group:last-child { border-right: none; }
+    .ribbon-group-body { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .ribbon-group-label { font-size: 10px; color: #aaa; margin-top: 8px; text-transform: uppercase; }
+
+    .rib-btn-lg {
+      width: 56px;
+      height: 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .rib-btn-lg:hover { background: #f0f7ff; border-color: #cde4ff; }
+    .rib-btn-lg.active { background: #e1efff; border-color: #a3ccff; color: var(--accent-color); }
+    .rib-btn-lg svg { width: 24px; height: 24px; margin-bottom: 4px; }
+    .rib-btn-lg .rib-label { font-size: 11px; }
+
+    .rib-btn {
+      padding: 4px 8px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .rib-btn:hover { background: #f0f0f0; }
+
+    .rib-select { height: 28px; font-size: 13px; border: 1px solid var(--border-color); border-radius: 4px; }
+    .rib-color { display: block; width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--border-color); cursor: pointer; background: var(--swatch-bg, #1a1a1a); }
+    .rib-color input { opacity: 0; width: 0; height: 0; }
+
+    .status-panel { margin-left: auto; display: flex; align-items: center; background: #fafafa; border: 1px solid #eee; border-radius: 20px; padding: 4px 12px; gap: 8px; align-self: center; }
+    #status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; }
+    #status-dot.ready { background: #28a745; }
+    #status-dot.busy { background: #ffc107; }
+    #status-dot.error { background: #dc3545; }
+
+    #selectionControls {
+      position: absolute;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+      padding: 6px;
+      display: flex;
+      gap: 4px;
+      z-index: 20;
+      border: 1px solid var(--border-color);
+    }
+    .hidden { display: none !important; }
+
+    body.tool-select #board { cursor: default; }
+    body.tool-eraser #board { cursor: cell; }
+  </style>
+</head>
+<body class="tool-pen">
+
+<canvas id="board"></canvas>
+<div id="selectionControls" class="hidden">
+  <button class="rib-btn" id="btn-recognize-letter">🔍 Letter</button>
+  <button class="rib-btn" id="btn-recognize-word">🔍 Word</button>
+  <button class="rib-btn" id="btn-delete-item" style="color: #dc3545;">🗑️</button>
+</div>
+
+<div class="ribbon" id="ribbon">
+  <div class="ribbon-brand">
+    <span class="title">Handwriting Board Pro</span>
+    <span class="title-sub" id="activeToolLabel">Pen tool</span>
+    <button class="minimize-btn" id="toggleRibbon">▲ Collapse</button>
+  </div>
+
+  <div class="ribbon-tabs">
+    <button class="ribbon-tab active" data-tab="home">Home</button>
+    <button class="ribbon-tab" data-tab="insert">Insert</button>
+    <button class="ribbon-tab" data-tab="draw">Draw</button>
+  </div>
+
+  <div class="ribbon-panel active" data-panel="home">
+    <div class="ribbon-group">
+      <div class="ribbon-group-body">
+        <button class="rib-btn-lg active" data-tool="pen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+          <span class="rib-label">Pen</span>
+        </button>
+        <button class="rib-btn-lg" data-tool="select">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/></svg>
+          <span class="rib-label">Select</span>
+        </button>
+        <button class="rib-btn-lg" data-tool="eraser">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7L3 16C2 15 2 13 3 12L13 2L22 11L20 20Z"/></svg>
+          <span class="rib-label">Erase</span>
+        </button>
+      </div>
+      <div class="ribbon-group-label">Tools</div>
+    </div>
+
+    <div class="ribbon-group">
+      <div class="ribbon-group-body">
+        <button class="rib-btn-lg" id="btn-undo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 5 5v3"/></svg>
+          <span class="rib-label">Undo</span>
+        </button>
+        <button class="rib-btn-lg" id="btn-redo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a5 5 0 0 0-5 5v3"/></svg>
+          <span class="rib-label">Redo</span>
+        </button>
+      </div>
+      <div class="ribbon-group-label">History</div>
+    </div>
+
+    <div class="ribbon-group">
+      <div class="ribbon-group-body">
+        <button class="rib-btn-lg" id="btn-clear" style="color:#dc3545;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span class="rib-label">Clear</span>
+        </button>
+        <button class="rib-btn-lg" id="btn-snapshot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="rib-label">Save</span>
+        </button>
+      </div>
+      <div class="ribbon-group-label">Manage</div>
+    </div>
+
+    <div class="status-panel">
+      <div id="status-dot"></div>
+      <span id="status-label" style="font-size: 12px;">Ready</span>
+    </div>
+  </div>
+
+  <div class="ribbon-panel" data-panel="insert">
+    <div class="ribbon-group">
+      <div class="ribbon-group-body">
+        <button class="rib-btn-lg" id="btn-upload-img">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span class="rib-label">Pictures</span>
+        </button>
+        <input type="file" id="imgInput" class="hidden" accept="image/*" />
+      </div>
+      <div class="ribbon-group-label">Illustrations</div>
+    </div>
+  </div>
+
+  <div class="ribbon-panel" data-panel="draw">
+    <div class="ribbon-group">
+      <div class="ribbon-group-body" style="flex-direction:column; gap:4px; min-width: 150px;">
+        <div style="display:flex; align-items:center; width:100%; gap:8px;">
+          <span style="font-size:11px; width:40px;">Width</span>
+          <input type="range" id="strokeWidth" min="1" max="12" value="3" style="flex:1" />
+        </div>
+      </div>
+      <div class="ribbon-group-label">Brush</div>
+    </div>
+
+    <div class="ribbon-group">
+      <div class="ribbon-group-body" style="flex-direction:column; gap:4px; align-items:flex-start;">
+        <label style="font-size:11px;"><input type="checkbox" id="showStrokeHint" checked> Stroke Preview</label>
+        <label style="font-size:11px;"><input type="checkbox" id="wordMode"> Word Mode</label>
+      </div>
+      <div class="ribbon-group-label">Recognition</div>
+    </div>
+
+    <div class="ribbon-group">
+      <div class="ribbon-group-body">
+        <label class="rib-color" id="colorSwatch" for="fontColor">
+          <input type="color" id="fontColor" value="#1a1a1a" />
+        </label>
+      </div>
+      <div class="ribbon-group-label">Color</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const API = '/predict';
+  const API_WORD = '/predict_word';
+  let DELAY = 600;
+
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+
+  let activeTab = 'home';
+  let activeTool = 'pen';
+  let STROKE_WIDTH = 3;
+  let SMOOTHNESS = 40;
+  let BOLD = false, ITALIC = false, UNDERLINE = false;
+  let FONT_COLOR = '#1a1a1a';
+  let FONT_FAMILY = 'Segoe UI, sans-serif';
+  let FS = 24;
+  let AUTO_RECOG = true;
+  let SHOW_STROKE_HINT = true;
+  let WORD_MODE = false;
+  let ribbonCollapsed = false;
+
+  let placedImages = [];
+  let placedTexts = [];
+  let selectedItem = null;
+  let isDragging = false;
+  let dragOffset = { x: 0, y: 0 };
+  let strokes = [], cur = null, drawing = false, erasing = false, timer = null;
+
+  function resize() {
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    render();
+  }
+  window.addEventListener('resize', resize);
+
+  // Tabs
+  document.querySelectorAll('.ribbon-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      activeTab = tab.dataset.tab;
+      document.querySelectorAll('.ribbon-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.ribbon-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === activeTab));
+    });
+  });
+
+  // Tools
+  function setTool(tool) {
+    activeTool = tool;
+    document.body.classList.remove('tool-pen', 'tool-select', 'tool-eraser');
+    document.body.classList.add('tool-' + tool);
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+    document.getElementById('activeToolLabel').textContent = tool.charAt(0).toUpperCase() + tool.slice(1) + ' tool';
+  }
+  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+  // Image Upload
+  const imgInput = document.getElementById('imgInput');
+  document.getElementById('btn-upload-img').onclick = () => imgInput.click();
+  imgInput.onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = (window.innerHeight * 0.3) / img.height;
+        snapshot();
+        placedImages.push({ img, x: 100, y: 150, w: img.width * scale, h: img.height * scale });
+        render();
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+    imgInput.value = '';
+  };
+
+  document.getElementById('btn-delete-item').onclick = () => {
+    if (!selectedItem) return;
+    snapshot();
+    if (selectedItem.type === 'image') placedImages.splice(selectedItem.index, 1);
+    else placedTexts.splice(selectedItem.index, 1);
+    selectedItem = null; render();
+  };
+
+  async function rasterizeImageItem(item) {
+    const off = document.createElement('canvas'); off.width = item.w; off.height = item.h;
+    const oc = off.getContext('2d'); oc.drawImage(item.img, 0, 0, item.w, item.h);
+    return off.toDataURL('image/png');
+  }
+
+  document.getElementById('btn-recognize-letter').onclick = async () => {
+    if (selectedItem?.type !== 'image') return;
+    const item = placedImages[selectedItem.index];
+    setStatus('busy', 'Recognizing letter…');
+    try {
+      const dataUrl = await rasterizeImageItem(item);
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) });
+      const data = await res.json();
+      placedTexts.push({ text: data.character, x: item.x, y: item.y + item.h + 10 });
+      setStatus('ready', 'Recognized: ' + data.character);
+    } catch(e) { setStatus('error', 'Error'); }
+    render();
+  };
+
+  document.getElementById('btn-recognize-word').onclick = async () => {
+    if (selectedItem?.type !== 'image') return;
+    const item = placedImages[selectedItem.index];
+    setStatus('busy', 'Recognizing word…');
+    try {
+      const dataUrl = await rasterizeImageItem(item);
+      const res = await fetch(API_WORD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) });
+      const data = await res.json();
+      placedTexts.push({ text: data.text, x: item.x, y: item.y + item.h + 10 });
+      setStatus('ready', 'Recognized: ' + data.text);
+    } catch(e) { setStatus('error', 'Error'); }
+    render();
+  };
+
+  // Recognition options
+  document.getElementById('showStrokeHint').addEventListener('change', e => {
+    SHOW_STROKE_HINT = e.target.checked;
+    render();
+  });
+  document.getElementById('wordMode').addEventListener('change', e => {
+    WORD_MODE = e.target.checked;
+  });
+
+  function render() {
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    placedImages.forEach((item, idx) => {
+      ctx.drawImage(item.img, item.x, item.y, item.w, item.h);
+      if (selectedItem?.type === 'image' && selectedItem.index === idx) {
+        ctx.strokeStyle = '#0078d4'; ctx.lineWidth = 2; ctx.strokeRect(item.x-2, item.y-2, item.w+4, item.h+4);
+      }
+    });
+    ctx.font = `${BOLD?'bold ':''}${ITALIC?'italic ':''}${FS}px ${FONT_FAMILY}`;
+    ctx.fillStyle = FONT_COLOR; ctx.textBaseline = 'top';
+    placedTexts.forEach((item, idx) => {
+      ctx.fillText(item.text, item.x, item.y);
+      if (selectedItem?.type === 'text' && selectedItem.index === idx) {
+        const tw = ctx.measureText(item.text).width;
+        ctx.strokeStyle = '#0078d4'; ctx.lineWidth = 1; ctx.setLineDash([2,2]); ctx.strokeRect(item.x-4, item.y-4, tw+8, FS+8); ctx.setLineDash([]);
+      }
+    });
+    if (SHOW_STROKE_HINT && (strokes.length || cur)) drawStrokes();
+    updateFloatingControls();
+  }
+
+  function drawStrokes() {
+    ctx.strokeStyle = FONT_COLOR; ctx.lineWidth = STROKE_WIDTH; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [...strokes, ...(cur ? [cur] : [])].forEach(s => {
+      if (s.length < 2) return;
+      ctx.beginPath(); ctx.moveTo(s[0].x, s[0].y);
+      for (let i = 1; i < s.length; i++) ctx.lineTo(s[i].x, s[i].y);
+      ctx.stroke();
+    });
+  }
+
+  function updateFloatingControls() {
+    const ctrl = document.getElementById('selectionControls');
+    if (!selectedItem || drawing) { ctrl.classList.add('hidden'); return; }
+    const item = selectedItem.type === 'image' ? placedImages[selectedItem.index] : placedTexts[selectedItem.index];
+    if (!item) { ctrl.classList.add('hidden'); return; }
+    ctrl.style.left = item.x + 'px';
+    ctrl.style.top = (item.y - 45) + 'px';
+    ctrl.classList.remove('hidden');
+    document.getElementById('btn-recognize-letter').classList.toggle('hidden', selectedItem.type !== 'image');
+    document.getElementById('btn-recognize-word').classList.toggle('hidden', selectedItem.type !== 'image');
+  }
+
+  function getXY(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    const pt = getXY(e);
+    if (activeTool === 'select') {
+      for (let i = placedImages.length - 1; i >= 0; i--) {
+        const img = placedImages[i];
+        if (pt.x >= img.x && pt.x <= img.x + img.w && pt.y >= img.y && pt.y <= img.y + img.h) {
+          selectedItem = { type: 'image', index: i }; isDragging = true; dragOffset = { x: pt.x - img.x, y: pt.y - img.y };
+          render(); return;
+        }
+      }
+      for (let i = placedTexts.length - 1; i >= 0; i--) {
+        const t = placedTexts[i]; const tw = ctx.measureText(t.text).width;
+        if (pt.x >= t.x && pt.x <= t.x + tw && pt.y >= t.y && pt.y <= t.y + FS) {
+          selectedItem = { type: 'text', index: i }; isDragging = true; dragOffset = { x: pt.x - t.x, y: pt.y - t.y };
+          render(); return;
+        }
+      }
+      selectedItem = null; render();
+    } else if (activeTool === 'eraser') {
+      snapshot(); erasing = true; eraseAt(pt); canvas.setPointerCapture(e.pointerId);
+    } else {
+      snapshot(); clearTimeout(timer); drawing = true; cur = [pt]; canvas.setPointerCapture(e.pointerId); render();
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const pt = getXY(e);
+    if (drawing) { cur.push(pt); render(); }
+    else if (isDragging) {
+      const item = selectedItem.type === 'image' ? placedImages[selectedItem.index] : placedTexts[selectedItem.index];
+      item.x = pt.x - dragOffset.x; item.y = pt.y - dragOffset.y; render();
+    }
+    else if (erasing) {
+      eraseAt(pt);
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (drawing) { drawing = false; if (cur) strokes.push(cur); cur = null; if (AUTO_RECOG) timer = setTimeout(runInfer, DELAY); }
+    isDragging = false; erasing = false;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    render();
+  });
+
+  function eraseAt(pt) {
+    const r = 20;
+    strokes = strokes.filter(s => !s.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < r));
+    render();
+  }
+
+  async function runInfer() {
+    if (!strokes.length) return;
+    if (WORD_MODE) return runInferWord();
+    setStatus('busy', 'Recognizing letter…');
+    const pts = strokes.flat();
+    const mnX = Math.min(...pts.map(p => p.x)), mxX = Math.max(...pts.map(p => p.x));
+    const mnY = Math.min(...pts.map(p => p.y)), mxY = Math.max(...pts.map(p => p.y));
+
+    // Rasterize for OCR
+    const off = document.createElement('canvas'); off.width = 28; off.height = 28;
+    const oc = off.getContext('2d'); oc.fillStyle = '#000'; oc.fillRect(0, 0, 28, 28);
+    oc.strokeStyle = '#fff'; oc.lineWidth = 2; oc.lineCap = 'round';
+    const scale = 20 / (Math.max(mxX - mnX, mxY - mnY) || 1);
+    strokes.forEach(s => {
+      oc.beginPath(); oc.moveTo(14 + (s[0].x - (mnX+mxX)/2)*scale, 14 + (s[0].y - (mnY+mxY)/2)*scale);
+      for (let i = 1; i < s.length; i++) oc.lineTo(14 + (s[i].x - (mnX+mxX)/2)*scale, 14 + (s[i].y - (mnY+mxY)/2)*scale);
+      oc.stroke();
+    });
+
+    try {
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: off.toDataURL('image/png') }) });
+      const data = await res.json();
+      placedTexts.push({ text: data.character, x: (mnX+mxX)/2 - 10, y: (mnY+mxY)/2 - 10 });
+      strokes = []; setStatus('ready', 'Recognized: ' + data.character);
+    } catch(e) { setStatus('error', 'Error'); }
+    render();
+  }
+
+  async function runInferWord() {
+    setStatus('busy', 'Reading word…');
+    const pts = strokes.flat();
+    const mnX = Math.min(...pts.map(p => p.x)), mxX = Math.max(...pts.map(p => p.x));
+    const mnY = Math.min(...pts.map(p => p.y)), mxY = Math.max(...pts.map(p => p.y));
+    const off = document.createElement('canvas');
+    off.width = Math.ceil(mxX - mnX + 20); off.height = Math.ceil(mxY - mnY + 20);
+    const oc = off.getContext('2d'); oc.fillStyle = '#000'; oc.fillRect(0, 0, off.width, off.height);
+    oc.strokeStyle = '#fff'; oc.lineWidth = 3; oc.lineCap = 'round';
+    strokes.forEach(s => {
+      oc.beginPath(); oc.moveTo(s[0].x - mnX + 10, s[0].y - mnY + 10);
+      for (let i = 1; i < s.length; i++) oc.lineTo(s[i].x - mnX + 10, s[i].y - mnY + 10);
+      oc.stroke();
+    });
+
+    try {
+      const res = await fetch(API_WORD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: off.toDataURL('image/png') }) });
+      const data = await res.json();
+      placedTexts.push({ text: data.text, x: mnX, y: mnY - 20 });
+      strokes = []; setStatus('ready', 'Recognized word: ' + data.text);
+    } catch(e) { setStatus('error', 'Error'); }
+    render();
+  }
+
+  function setStatus(s, t) { document.getElementById('status-dot').className = s; document.getElementById('status-label').textContent = t; }
+
+  // History
+  const history = [], redoStack = [];
+  const serialize = () => JSON.stringify({ placedTexts, strokes, placedImages: placedImages.map(i => ({...i, img: i.img.src})) });
+  function restore(json) {
+    const s = JSON.parse(json);
+    placedTexts = s.placedTexts; strokes = s.strokes; selectedItem = null;
+    placedImages = s.placedImages.map(i => { const img = new Image(); img.onload = render; img.src = i.img; return {...i, img}; });
+    render();
+  }
+  function snapshot() { history.push(serialize()); redoStack.length = 0; if (history.length > 50) history.shift(); }
+  document.getElementById('btn-undo').onclick = () => { if (history.length) { redoStack.push(serialize()); restore(history.pop()); } };
+  document.getElementById('btn-redo').onclick = () => { if (redoStack.length) { history.push(serialize()); restore(redoStack.pop()); } };
+
+  document.getElementById('btn-clear').onclick = () => { snapshot(); placedTexts = []; placedImages = []; strokes = []; selectedItem = null; render(); };
+  document.getElementById('btn-snapshot').onclick = () => {
+    // Save on a white background so the PNG is not transparent
+    const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
+    const oc = out.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, out.width, out.height); oc.drawImage(canvas, 0, 0);
+    const a = document.createElement('a'); a.download = 'board.png'; a.href = out.toDataURL('image/png'); a.click();
+  };
+
+  // Brush, color and ribbon collapse
+  document.getElementById('strokeWidth').oninput = e => { STROKE_WIDTH = +e.target.value; render(); };
+  document.getElementById('fontColor').oninput = e => {
+    FONT_COLOR = e.target.value;
+    document.getElementById('colorSwatch').style.setProperty('--swatch-bg', FONT_COLOR);
+    render();
+  };
+  document.getElementById('toggleRibbon').onclick = e => {
+    ribbonCollapsed = !ribbonCollapsed;
+    document.querySelectorAll('.ribbon-tabs, .ribbon-panel').forEach(el => el.style.display = ribbonCollapsed ? 'none' : '');
+    e.target.textContent = ribbonCollapsed ? '▼ Expand' : '▲ Collapse';
+  };
+
+  resize();
+  setStatus('ready', 'Pro Board Ready');
+})();
+</script>
+</body>
+</html>
