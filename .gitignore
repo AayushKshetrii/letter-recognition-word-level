@@ -1,31 +1,30 @@
 
-# Python cache files
+# Datasets
+data/
+iam/
+EMNIST/
+*.idx
+*.gz
+
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
+.ipynb_checkpoints/
 
 # Virtual environments
 venv/
 .venv/
 env/
 
-# Jupyter Notebook
-.ipynb_checkpoints/
-
-# IDE settings
-.vscode/
-.idea/
-
-# Operating system files
+# OS files
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs and temporary files
 *.log
-
-# Temporary files
 *.tmp
-*.bak
 
-#ignore IAM folder
-iam/
+# Experiment outputs
+runs/
+wandb/
+
